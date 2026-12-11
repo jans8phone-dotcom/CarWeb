@@ -45,6 +45,7 @@ internal class BrowserBridge(
     private val passengerField: () -> Pair<String, String>?,
     private val suppressInputPopupUntil: () -> Long,
     private val showInputPopup: () -> Unit,
+    private val startVoiceInput: () -> Unit,
     private val setPopupUrl: (String?) -> Unit,
     private val setPopupWebView: (WebView?) -> Unit,
 ) : PageBridge() {
@@ -151,6 +152,18 @@ internal class BrowserBridge(
                 }
             }
         }
+    }
+
+    /**
+     * Eine Seite (z. B. ein Dashboard mit eigenem Mikrofon-Knopf) startet das Diktat von CarWeb: der erkannte Text kommt in
+     * das Feld mit dem Fokus, wie mit dem 🎤 des Popups. Nur direkt nach einem Tipp auf die Seite und nur in der aktiven Scheda.
+     */
+    @JavascriptInterface
+    @Suppress("unused")
+    fun startDictation(): Boolean {
+        if (!currentIsTabActive() || !recentTapFor("startDictation")) return false
+        webView.post { startVoiceInput() }
+        return true
     }
 
     @JavascriptInterface

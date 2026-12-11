@@ -356,6 +356,9 @@ fun BrowserScreen(
     val passengerKeyboard = AppSettings.passengerKeyboard.value || (carInputManager != null && AppSettings.directMode.value)
     val fieldHint = stringResource(R.string.wide_field_input_hint)
     var isListening by remember { mutableStateOf(value = false) }
+    // Qui in alto: lo usa anche il ponte della pagina (AndroidBridge.startDictation), creato prima del popup
+    val speechRecognizer = remember { SpeechRecognizer.createSpeechRecognizer(context) }
+    DisposableEffect(Unit) { onDispose { speechRecognizer.destroy() } }
     var customView by remember { mutableStateOf<android.view.View?>(null) }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var popupWebView by remember { mutableStateOf<WebView?>(null) }
@@ -739,6 +742,11 @@ fun BrowserScreen(
                                 passengerField = { passengerField },
                                 suppressInputPopupUntil = { suppressInputPopupUntil },
                                 showInputPopup = { showInputPopup = true },
+                                startVoiceInput = {
+                                    showInputPopup = false
+                                    isListening = true
+                                    startDictation(speechRecognizer, voicePrompt, { webViewReference }) { isListening = it }
+                                },
                                 setPopupUrl = { popupUrl = it },
                                 setPopupWebView = { popupWebView = it },
                             ),
@@ -861,9 +869,6 @@ fun BrowserScreen(
         popupWebView?.let { popup ->
             BrowserPopupWindow(popup, popupUrl) { popupWebView = null }
         }
-
-        val speechRecognizer = remember { SpeechRecognizer.createSpeechRecognizer(context) }
-        DisposableEffect(Unit) { onDispose { speechRecognizer.destroy() } }
 
         if (isListening) {
             VoiceListeningPopup(

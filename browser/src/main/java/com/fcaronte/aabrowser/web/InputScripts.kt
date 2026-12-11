@@ -65,7 +65,8 @@ object InputScripts {
         return """
     (function() {
         document.addEventListener('focusin', function(e) {
-            var el = e.target;
+            var path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+            var el = path.length ? path[0] : e.target;   // auch Felder in Web-Komponenten (Shadow DOM)
             if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) {
                 window.__savedInputElement = el;
                 window.__savedSelectionStart = el.selectionStart || 0;

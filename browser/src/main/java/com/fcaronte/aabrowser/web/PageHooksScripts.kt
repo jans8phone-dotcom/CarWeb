@@ -826,7 +826,9 @@ object PageHooksScripts {
 
     internal const val INPUT_LISTENERS_JS = """
         function notifyInputInteraction(event) {
-            const target = event.target;
+            // In Web-Komponenten (Shadow DOM) zeigt event.target auf die Komponente, nicht auf das Feld darin
+            const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+            const target = path.length ? path[0] : event.target;
             const field = target instanceof Element ? target.closest('input, textarea, [contenteditable="true"]') : null;
             if (!field) return;
             if (field.tagName === 'INPUT' && field.type === 'file') {
