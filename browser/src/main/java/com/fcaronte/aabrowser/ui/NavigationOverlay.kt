@@ -152,6 +152,7 @@ fun NavigationOverlay(
     val fabLocation by AppSettings.fabLocation
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val tabBarMode by AppSettings.tabBarMode
+    val hideNavButton by AppSettings.hideNavButton
 
     val baseAlignment = when (fabLocation) {
         FABLocation.BOTTOM_RIGHT -> Alignment.BottomEnd
@@ -169,7 +170,7 @@ fun NavigationOverlay(
 
     // Transizione fluida basata esclusivamente sulla visibilità fornita dall'InactivityTracker
     val animatedFabAlpha by animateFloatAsState(
-        targetValue = if (isVisible || showMenu) 1f else 0f,
+        targetValue = if (showMenu || (isVisible && !hideNavButton)) 1f else 0f,
         animationSpec = tween(durationMillis = 350),
         label = "fabAlpha"
     )

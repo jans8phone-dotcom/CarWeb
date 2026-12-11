@@ -96,6 +96,8 @@
     <string name="preload_favorites_count_label">Anzahl der vorab zu ladenden Tabs: %d</string>
     <string name="persistent_nav_label">Dauerhafte Navigationsschaltfläche</string>
     <string name="persistent_nav_desc">Navigationsschaltfläche immer sichtbar halten (Autom. Ausblenden deaktivieren)</string>
+    <string name="hide_nav_label">Navigationsschaltfläche ausblenden</string>
+    <string name="hide_nav_desc">Die Schaltfläche bleibt unsichtbar; ihre Stelle antippen öffnet das Menü</string>
     <string name="tab_bar_mode_label">Tab-Leisten-Sichtbarkeit</string>
     <string name="tab_bar_mode_off">Aus</string>
     <string name="tab_bar_mode_auto">Autom. ausblenden</string>

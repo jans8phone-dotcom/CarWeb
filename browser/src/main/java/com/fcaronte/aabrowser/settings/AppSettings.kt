@@ -180,6 +180,10 @@ object AppSettings {
     private val _persistentNavigation = mutableStateOf(false)
     val persistentNavigation: State<Boolean> = _persistentNavigation
 
+    // Navigationstaste unsichtbar: die Stelle bleibt antippbar und oeffnet das Menue
+    private val _hideNavButton = mutableStateOf(false)
+    val hideNavButton: State<Boolean> = _hideNavButton
+
     private val _tabBarMode = mutableStateOf(TabBarMode.OFF)
     val tabBarMode: State<TabBarMode> = _tabBarMode
 
@@ -394,6 +398,7 @@ object AppSettings {
         _splitStartApp.value = prefs.getString("split_start_app", "") ?: ""
         _splitStartScope.value = prefs.getString("split_start_scope", "direct") ?: "direct"
         _persistentNavigation.value = prefs.getBoolean("persistent_navigation", false)
+        _hideNavButton.value = prefs.getBoolean("hide_nav_button", false)
         _tabBarMode.value = TabBarMode.valueOf(
             prefs.getString("tab_bar_mode", TabBarMode.OFF.name) ?: TabBarMode.OFF.name
         )
@@ -947,6 +952,11 @@ object AppSettings {
     fun setPersistentNavigation(context: Context, enabled: Boolean) {
         _persistentNavigation.value = enabled
         saveBoolean(context, "persistent_navigation", enabled)
+    }
+
+    fun setHideNavButton(context: Context, enabled: Boolean) {
+        _hideNavButton.value = enabled
+        saveBoolean(context, "hide_nav_button", enabled)
     }
 
     fun setTabBarMode(context: Context, mode: TabBarMode) {

@@ -97,6 +97,8 @@
     <string name="preload_favorites_count_label">Numero di schede da precaricare: %d</string>
     <string name="persistent_nav_label">Tasto navigazione persistente</string>
     <string name="persistent_nav_desc">Mantieni il tasto di navigazione sempre visibile (disabilita auto-nascondi)</string>
+    <string name="hide_nav_label">Nascondi tasto navigazione</string>
+    <string name="hide_nav_desc">Il tasto resta invisibile; tocca il suo punto per aprire il menu</string>
     <string name="tab_bar_mode_label">Visibilità barra schede</string>
     <string name="tab_bar_mode_off">Spenta</string>
     <string name="tab_bar_mode_auto">Dissolvenza</string>

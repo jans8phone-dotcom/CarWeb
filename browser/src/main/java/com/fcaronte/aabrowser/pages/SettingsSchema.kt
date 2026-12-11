@@ -348,6 +348,7 @@ internal object SettingsSchema {
                 )
             ),
             Card(listOf(Switch("persistent_navigation", R.string.persistent_nav_label, R.string.persistent_nav_desc))),
+            Card(listOf(Switch("hide_nav_button", R.string.hide_nav_label, R.string.hide_nav_desc))),
             Card(
                 listOf(
                     Switch("tab_bar_enabled", R.string.tab_bar_enable_label, R.string.tab_bar_enable_desc),

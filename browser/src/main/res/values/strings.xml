@@ -97,6 +97,8 @@
     <string name="preload_favorites_count_label">Number of tabs to preload: %d</string>
     <string name="persistent_nav_label">Persistent Navigation Button</string>
     <string name="persistent_nav_desc">Keep navigation button always visible (disable auto-hide)</string>
+    <string name="hide_nav_label">Hide navigation button</string>
+    <string name="hide_nav_desc">The button stays invisible; tap its spot to open the menu</string>
     <string name="tab_bar_mode_label">Tab Bar Visibility</string>
     <string name="tab_bar_mode_off">Off</string>
     <string name="tab_bar_mode_auto">Auto-hide</string>

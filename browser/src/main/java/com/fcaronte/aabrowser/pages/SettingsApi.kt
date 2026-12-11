@@ -242,6 +242,7 @@ object SettingsApi {
         flag("preload_favorites", { AppSettings.preloadFavorites.value }) { c, v -> AppSettings.setPreloadFavorites(c, v) }
         number("preload_favorites_count", 1..8, 1, { AppSettings.preloadFavoritesCount.value }) { c, n -> AppSettings.setPreloadFavoritesCount(c, n) }
         flag("persistent_navigation", { AppSettings.persistentNavigation.value }) { c, v -> AppSettings.setPersistentNavigation(c, v) }
+        flag("hide_nav_button", { AppSettings.hideNavButton.value }) { c, v -> AppSettings.setHideNavButton(c, v) }
         put("tab_bar_enabled", Setting({ flagText(AppSettings.tabBarMode.value != TabBarMode.OFF) }) { c, v ->
             parseFlag(v)?.let { on ->
                 // Già acceso (anche "sempre visibile"): non si cambia la scelta fatta
