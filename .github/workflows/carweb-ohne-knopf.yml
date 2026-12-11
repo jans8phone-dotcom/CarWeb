@@ -5,6 +5,9 @@ on:
   push:
     branches: [knopf-ausblenden]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,12 +18,35 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
+      - name: Eigenen Signatur-Schluessel bereitlegen (aus den Secrets des Repositorys)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/jan.keystore"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/jan.keystore" >> "$GITHUB_ENV"
+          else
+            echo "Kein eigener Schluessel hinterlegt: Standard-Signatur (bei jedem Bau anders)"
+          fi
       - name: App bauen
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: jan
+          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
-      - name: App bereitstellen
+          cp "$(ls browser/build/outputs/apk/debug/*.apk | head -1)" CarWeb-Jan.apk
+      - name: App zum Herunterladen bereitstellen
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: CarWeb-ohne-Knopf
-          path: browser/build/outputs/apk/**/*.apk
+          path: CarWeb-Jan.apk
+      - name: Fester Download-Link (Release "aktuell")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete aktuell --yes --cleanup-tag -R "${{ github.repository }}" || true
+          gh release create aktuell CarWeb-Jan.apk -R "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "CarWeb (Jan) - aktuelle Version" \
+            --notes "Eigene Version von CarWeb. Mit eigenem Schluessel signiert: einfach drueberinstallieren."
