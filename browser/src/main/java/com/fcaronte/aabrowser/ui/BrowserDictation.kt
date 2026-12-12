@@ -43,9 +43,21 @@ internal fun startDictation(
                     ?.firstOrNull()
             if (!spokenText.isNullOrEmpty()) {
                 // Come è stato scritto (exec, refocused:exec, no-target, ...): solo nei log
-                webView()?.evaluateJavascript(
-                    InputScripts.getInjectTextScript(spokenText)
-                ) { written -> AppLog.d("##BrowserScreen", "Voice input written: $written") }
+                // Eine Seite, die das Diktat selbst angefordert hat (Suchkarte), bekommt den Text direkt:
+                // kein Fokus aufs Feld, also keine Handy-Tastatur und kein Tastatur/Mikro-Fenster
+                val quoted = org.json.JSONObject.quote(spokenText)
+                val view = webView()
+                view?.evaluateJavascript(
+                    "(function(t){try{return typeof window.aabDictationResult==='function'&&window.aabDictationResult(t)===true;}catch(e){return false;}})($quoted)"
+                ) { handled ->
+                    if (handled == "true") {
+                        AppLog.d("##BrowserScreen", "Voice input written: callback")
+                    } else {
+                        view.evaluateJavascript(
+                            InputScripts.getInjectTextScript(spokenText)
+                        ) { written -> AppLog.d("##BrowserScreen", "Voice input written: $written") }
+                    }
+                }
             }
             setListening(false)
         }
