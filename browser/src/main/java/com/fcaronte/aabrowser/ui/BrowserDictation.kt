@@ -53,7 +53,7 @@ internal fun startDictation(
                     if (handled == "true") {
                         AppLog.d("##BrowserScreen", "Voice input written: callback")
                     } else {
-                        view.evaluateJavascript(
+                        view?.evaluateJavascript(
                             InputScripts.getInjectTextScript(spokenText)
                         ) { written -> AppLog.d("##BrowserScreen", "Voice input written: $written") }
                     }
