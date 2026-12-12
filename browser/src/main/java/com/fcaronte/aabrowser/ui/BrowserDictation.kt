@@ -1,6 +1,8 @@
 package com.fcaronte.aabrowser.ui
 import com.fcaronte.aabrowser.web.InputScripts
+import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -14,6 +16,50 @@ import com.fcaronte.aabrowser.utils.AppLog
 internal class DictationHandle internal constructor(private val onFinish: () -> Unit) {
     fun finish() = onFinish()
 }
+
+/**
+ * Stellt die Signaltöne der Spracherkennung stumm, solange das Diktat läuft: den Start-Piep hört man, die Pieps beim
+ * Weiterhören nach einer Pause und am Ende nicht. Nur Ströme, die vorher nicht stumm waren, werden danach wieder laut.
+ * Die Musik pausiert/duckt während der Erkennung ohnehin (die Erkennung nimmt den Audio-Fokus).
+ */
+private class BeepMute(context: Context?) {
+    private val audio = context?.applicationContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private val muted = mutableListOf<Int>()
+
+    fun mute() {
+        val am = audio ?: return
+        if (muted.isNotEmpty()) return
+        for (stream in STREAMS) {
+            try {
+                if (!am.isStreamMute(stream)) {
+                    am.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
+                    muted.add(stream)
+                }
+            } catch (_: Exception) { // z. B. «Nicht stören»: diesen Strom auslassen
+            }
+        }
+        AppLog.d("##BrowserScreen", "Voice input: beeps muted (${muted.size} streams)")
+    }
+
+    fun unmute() {
+        val am = audio ?: return
+        for (stream in muted) {
+            try { am.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0) } catch (_: Exception) {}
+        }
+        muted.clear()
+    }
+
+    companion object {
+        val STREAMS = intArrayOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM)
+    }
+}
+
+/** Erst so lange nach «bereit» stumm schalten: der Start-Piep soll noch zu hören sein. */
+private const val MUTE_AFTER_READY_MS = 700L
+/** So lange nach dem Ende bleibt es stumm (der Schluss-Piep kommt kurz danach). */
+private const val UNMUTE_DELAY_MS = 600L
+/** Sicherheitsgrenze: spätestens dann wieder laut. */
+private const val MUTE_MAX_MS = 60_000L
 
 /** Wie lange nach einer Sprechpause noch auf Weiterreden gewartet wird, bevor der Text an die Seite geht. */
 private const val CONTINUE_WAIT_MS = 3500L
@@ -37,6 +83,8 @@ internal fun startDictation(
     setListening: (Boolean) -> Unit,
 ): DictationHandle {
     val handler = Handler(Looper.getMainLooper())
+    val beeps = BeepMute(webView()?.context)
+    val unmuteNow = Runnable { beeps.unmute() }
     val heard = StringBuilder()
     var partial = ""
     var round = 0
@@ -58,6 +106,8 @@ internal fun startDictation(
         if (done) return
         done = true
         handler.removeCallbacksAndMessages(null)
+        // Der Schluss-Piep kommt kurz nach dem Ende: erst danach wieder laut
+        handler.postDelayed(unmuteNow, UNMUTE_DELAY_MS)
         val spokenText = currentText()
         setText(null)
         setListening(false)
@@ -103,7 +153,12 @@ internal fun startDictation(
     }
 
     speechRecognizer.setRecognitionListener(object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onReadyForSpeech(params: Bundle?) {
+            if (round == 0 && !done) {
+                handler.postDelayed({ if (!done) beeps.mute() }, MUTE_AFTER_READY_MS)
+                handler.postDelayed(unmuteNow, MUTE_MAX_MS)
+            }
+        }
         override fun onBeginningOfSpeech() {
             heardSpeechThisRound = true
             handler.removeCallbacks(noMoreSpeech)
