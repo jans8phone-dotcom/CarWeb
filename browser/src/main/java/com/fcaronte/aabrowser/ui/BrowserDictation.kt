@@ -1,69 +1,155 @@
 package com.fcaronte.aabrowser.ui
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import com.fcaronte.aabrowser.web.InputScripts
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.webkit.WebView
 import com.fcaronte.aabrowser.utils.AppLog
 
+/** Ein laufendes Diktat. [finish] = „fertig“: was bisher erkannt wurde, geht sofort an die Seite. */
+internal class DictationHandle internal constructor(private val onFinish: () -> Unit) {
+    fun finish() = onFinish()
+}
+
+/** Wie lange nach einer Sprechpause noch auf Weiterreden gewartet wird, bevor der Text an die Seite geht. */
+private const val CONTINUE_WAIT_MS = 3500L
+/** Höchstens so viele Anschluss-Runden (Sicherheitsgrenze). */
+private const val MAX_ROUNDS = 6
+/** Stille, die die Spracherkennung abwarten soll, bevor sie eine Runde beendet (nicht jede Erkennung hält sich daran). */
+private const val SILENCE_MS = 3000L
+
 /**
- * Dictation into the page field through the system recognizer (the mic of the input popup): the first result is written into the
- * field that has the focus. [webView] is read when the result arrives, [setListening] drives the «in ascolto» card.
+ * Diktat ins Feld der Seite über die System-Spracherkennung (Mikro des Popups oder AndroidBridge.startDictation).
+ *
+ * Die System-Erkennung hört nach einer kurzen Pause auf. Damit man beim Sprechen kurz überlegen kann („Spiel … Joris“),
+ * wird nach jeder Runde gleich weiter zugehört und der Text angehängt. Kommt [CONTINUE_WAIT_MS] lang nichts mehr,
+ * geht der gesamte Text an die Seite. Ein Tipp auf die Karte („In ascolto…“) schickt sofort ab, was schon da ist.
  */
 internal fun startDictation(
     speechRecognizer: SpeechRecognizer,
     prompt: String,
     webView: () -> WebView?,
+    setText: (String?) -> Unit = {},
     setListening: (Boolean) -> Unit,
-) {
+): DictationHandle {
+    val handler = Handler(Looper.getMainLooper())
+    val heard = StringBuilder()
+    var partial = ""
+    var round = 0
+    var heardSpeechThisRound = false
+    var done = false
+    var finishing = false
+
     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_MS)
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_MS)
     }
+
+    fun currentText(): String = listOf(heard.toString(), partial).filter { it.isNotBlank() }.joinToString(" ").trim()
+
+    fun deliver() {
+        if (done) return
+        done = true
+        handler.removeCallbacksAndMessages(null)
+        val spokenText = currentText()
+        setText(null)
+        setListening(false)
+        AppLog.d("##BrowserScreen", "Voice input: rounds=${round + 1}, text=\"$spokenText\"")
+        if (spokenText.isEmpty()) return
+        // Eine Seite, die das Diktat selbst angefordert hat (Suchkarte), bekommt den Text direkt:
+        // kein Fokus aufs Feld, also keine Handy-Tastatur und kein Tastatur/Mikro-Fenster
+        val quoted = org.json.JSONObject.quote(spokenText)
+        val view = webView()
+        view?.evaluateJavascript(
+            "(function(t){try{return typeof window.aabDictationResult==='function'&&window.aabDictationResult(t)===true;}catch(e){return false;}})($quoted)"
+        ) { handled ->
+            if (handled == "true") {
+                AppLog.d("##BrowserScreen", "Voice input written: callback")
+            } else {
+                // Come è stato scritto (exec, refocused:exec, no-target, ...): solo nei log
+                view?.evaluateJavascript(
+                    InputScripts.getInjectTextScript(spokenText)
+                ) { written -> AppLog.d("##BrowserScreen", "Voice input written: $written") }
+            }
+        }
+    }
+
+    // In einer Anschluss-Runde: kommt in CONTINUE_WAIT_MS kein Wort, ist man fertig
+    val noMoreSpeech = Runnable {
+        if (!done && !heardSpeechThisRound) {
+            try { speechRecognizer.cancel() } catch (_: Exception) {}
+            deliver()
+        }
+    }
+
+    fun listen() {
+        if (done) return
+        heardSpeechThisRound = false
+        try {
+            speechRecognizer.startListening(intent)
+        } catch (e: Exception) {
+            AppLog.e("##BrowserScreen", "Voice input: startListening failed", e)
+            deliver()
+            return
+        }
+        if (round > 0) handler.postDelayed(noMoreSpeech, CONTINUE_WAIT_MS)
+    }
+
     speechRecognizer.setRecognitionListener(object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {}
-        override fun onBeginningOfSpeech() {}
+        override fun onBeginningOfSpeech() {
+            heardSpeechThisRound = true
+            handler.removeCallbacks(noMoreSpeech)
+        }
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() {
-            setListening(false)
-        }
+        override fun onEndOfSpeech() {}
 
         override fun onError(error: Int) {
-            setListening(false)
+            AppLog.d("##BrowserScreen", "Voice input: error $error in round $round")
+            // Pause ohne Weiterreden (oder anderer Fehler): abschicken, was da ist
+            deliver()
         }
 
         override fun onResults(results: Bundle?) {
-            val spokenText =
-                results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-            if (!spokenText.isNullOrEmpty()) {
-                // Come è stato scritto (exec, refocused:exec, no-target, ...): solo nei log
-                // Eine Seite, die das Diktat selbst angefordert hat (Suchkarte), bekommt den Text direkt:
-                // kein Fokus aufs Feld, also keine Handy-Tastatur und kein Tastatur/Mikro-Fenster
-                val quoted = org.json.JSONObject.quote(spokenText)
-                val view = webView()
-                view?.evaluateJavascript(
-                    "(function(t){try{return typeof window.aabDictationResult==='function'&&window.aabDictationResult(t)===true;}catch(e){return false;}})($quoted)"
-                ) { handled ->
-                    if (handled == "true") {
-                        AppLog.d("##BrowserScreen", "Voice input written: callback")
-                    } else {
-                        view?.evaluateJavascript(
-                            InputScripts.getInjectTextScript(spokenText)
-                        ) { written -> AppLog.d("##BrowserScreen", "Voice input written: $written") }
-                    }
-                }
+            if (done) return
+            val piece = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
+            if (piece.isNotEmpty()) heard.append(if (heard.isEmpty()) piece else " $piece")
+            partial = ""
+            setText(currentText().ifEmpty { null })
+            if (finishing || piece.isEmpty() || round + 1 >= MAX_ROUNDS) {
+                deliver()
+            } else {
+                // Weiter zuhören: man darf kurz überlegen
+                round++
+                handler.postDelayed({ listen() }, 150)
             }
-            setListening(false)
         }
 
-        override fun onPartialResults(partialResults: Bundle?) {}
+        override fun onPartialResults(partialResults: Bundle?) {
+            val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            if (!text.isNullOrBlank()) {
+                partial = text.trim()
+                setText(currentText())
+            }
+        }
+
         override fun onEvent(eventType: Int, params: Bundle?) {}
     })
-    speechRecognizer.startListening(intent)
+    listen()
+
+    return DictationHandle {
+        if (done) return@DictationHandle
+        finishing = true
+        // Sofort abschicken, was schon erkannt wurde (noch nichts gesagt = abbrechen)
+        try { speechRecognizer.cancel() } catch (_: Exception) {}
+        deliver()
+    }
 }

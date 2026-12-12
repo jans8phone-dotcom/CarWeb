@@ -356,6 +356,8 @@ fun BrowserScreen(
     val passengerKeyboard = AppSettings.passengerKeyboard.value || (carInputManager != null && AppSettings.directMode.value)
     val fieldHint = stringResource(R.string.wide_field_input_hint)
     var isListening by remember { mutableStateOf(value = false) }
+    var dictationText by remember { mutableStateOf<String?>(null) }
+    var dictation by remember { mutableStateOf<DictationHandle?>(null) }
     // Tastatur fürs Feld mit dem Fokus (Taste ⌨️ des Popups, oder direkt bei Feldern mit data-aab-keyboard)
     val openKeyboardAction: () -> Unit = {
                 webViewReference?.let { webView ->
@@ -767,7 +769,7 @@ fun BrowserScreen(
                                 startVoiceInput = {
                                     showInputPopup = false
                                     isListening = true
-                                    startDictation(speechRecognizer, voicePrompt, { webViewReference }) { isListening = it }
+                                    dictation = startDictation(speechRecognizer, voicePrompt, { webViewReference }, { dictationText = it }) { isListening = it }
                                 },
                                 setPopupUrl = { popupUrl = it },
                                 setPopupWebView = { popupWebView = it },
@@ -895,12 +897,20 @@ fun BrowserScreen(
         if (isListening) {
             VoiceListeningPopup(
                 onDismiss = {
+                    // Tipp = fertig: was schon erkannt wurde, geht gleich an die Seite
                     isListening = false
-                    try {
-                        speechRecognizer.stopListening()
-                    } catch (_: Exception) {
+                    val running = dictation
+                    if (running != null) {
+                        running.finish()
+                    } else {
+                        try {
+                            speechRecognizer.stopListening()
+                        } catch (_: Exception) {
+                        }
                     }
-                }
+                    dictation = null
+                },
+                text = dictationText,
             )
         }
 
@@ -913,7 +923,7 @@ fun BrowserScreen(
                 onMicSelected = {
                     showInputPopup = false
                     isListening = true
-                    startDictation(speechRecognizer, voicePrompt, { webViewReference }) { isListening = it }
+                    dictation = startDictation(speechRecognizer, voicePrompt, { webViewReference }, { dictationText = it }) { isListening = it }
                 },
                 onDismiss = { showInputPopup = false },
             )
