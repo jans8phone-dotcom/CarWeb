@@ -45,6 +45,7 @@ internal class BrowserBridge(
     private val passengerField: () -> Pair<String, String>?,
     private val suppressInputPopupUntil: () -> Long,
     private val showInputPopup: () -> Unit,
+    private val openKeyboard: () -> Unit,
     private val startVoiceInput: () -> Unit,
     private val setPopupUrl: (String?) -> Unit,
     private val setPopupWebView: (WebView?) -> Unit,
@@ -149,6 +150,21 @@ internal class BrowserBridge(
                     !BtInputRouter.capturing
                 ) {
                     showInputPopup()
+                }
+            }
+        }
+    }
+
+    /** Wie onStartInput, aber ohne die Auswahl Tastatur/Mikro: gleich die Tastatur (Felder mit data-aab-keyboard). */
+    @JavascriptInterface
+    @Suppress("unused")
+    fun onStartKeyboard() {
+        if (currentIsTabActive() && !currentIsGlobalSearchActive()) {
+            webView.post {
+                if (passengerField() == null && SystemClock.uptimeMillis() >= suppressInputPopupUntil() &&
+                    !BtInputRouter.capturing
+                ) {
+                    openKeyboard()
                 }
             }
         }

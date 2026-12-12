@@ -845,6 +845,9 @@ object PageHooksScripts {
                     !['text', 'search', 'email', 'url', 'tel', 'password', 'number'].includes((field.type || 'text').toLowerCase())) {
                 return;
             }
+            // Felder mit data-aab-keyboard (z. B. die Suchkarte mit eigenem Mikro-Knopf): sofort die Tastatur, ohne Auswahl
+            if (window.AndroidBridge && field.hasAttribute && field.hasAttribute('data-aab-keyboard') &&
+                    typeof AndroidBridge.onStartKeyboard === 'function') { AndroidBridge.onStartKeyboard(); return; }
             if (window.AndroidBridge) AndroidBridge.onStartInput();
         }
         document.addEventListener('focusin', notifyInputInteraction, true);

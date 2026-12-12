@@ -356,6 +356,27 @@ fun BrowserScreen(
     val passengerKeyboard = AppSettings.passengerKeyboard.value || (carInputManager != null && AppSettings.directMode.value)
     val fieldHint = stringResource(R.string.wide_field_input_hint)
     var isListening by remember { mutableStateOf(value = false) }
+    // Tastatur fürs Feld mit dem Fokus (Taste ⌨️ des Popups, oder direkt bei Feldern mit data-aab-keyboard)
+    val openKeyboardAction: () -> Unit = {
+                webViewReference?.let { webView ->
+                    if (carInputManager != null && passengerKeyboard) {
+                        // Tastiera dell'app: il campo si memorizza prima (come nella Wide), poi Invio scrive lì
+                        webView.evaluateJavascript(InputScripts.getCaptureInputTargetScript()) { result ->
+                            val field = result?.takeIf { it.startsWith("{") }
+                                ?.let { runCatching { JSONObject(it) }.getOrNull() }
+                            AppLog.d("##BrowserScreen", "Passenger keyboard: field captured=${field != null}")
+                            passengerField = field?.optString("value").orEmpty() to
+                                    (field?.optString("hint")?.takeIf { it.isNotBlank() } ?: fieldHint)
+                        }
+                    } else {
+                        webView.post {
+                            webView.requestFocus()
+                            carInputManager?.startInput(webView)
+                        }
+                    }
+                }
+    }
+    val openKeyboardLatest by rememberUpdatedState(openKeyboardAction)
     // Qui in alto: lo usa anche il ponte della pagina (AndroidBridge.startDictation), creato prima del popup
     val speechRecognizer = remember { SpeechRecognizer.createSpeechRecognizer(context) }
     DisposableEffect(Unit) { onDispose { speechRecognizer.destroy() } }
@@ -742,6 +763,7 @@ fun BrowserScreen(
                                 passengerField = { passengerField },
                                 suppressInputPopupUntil = { suppressInputPopupUntil },
                                 showInputPopup = { showInputPopup = true },
+                                openKeyboard = { openKeyboardLatest() },
                                 startVoiceInput = {
                                     showInputPopup = false
                                     isListening = true
@@ -886,23 +908,7 @@ fun BrowserScreen(
             InputSelectionPopup(
                 onKeyboardSelected = {
                     showInputPopup = false
-                    webViewReference?.let { webView ->
-                        if (carInputManager != null && passengerKeyboard) {
-                            // Tastiera dell'app: il campo si memorizza prima (come nella Wide), poi Invio scrive lì
-                            webView.evaluateJavascript(InputScripts.getCaptureInputTargetScript()) { result ->
-                                val field = result?.takeIf { it.startsWith("{") }
-                                    ?.let { runCatching { JSONObject(it) }.getOrNull() }
-                                AppLog.d("##BrowserScreen", "Passenger keyboard: field captured=${field != null}")
-                                passengerField = field?.optString("value").orEmpty() to
-                                        (field?.optString("hint")?.takeIf { it.isNotBlank() } ?: fieldHint)
-                            }
-                        } else {
-                            webView.post {
-                                webView.requestFocus()
-                                carInputManager?.startInput(webView)
-                            }
-                        }
-                    }
+                    openKeyboardAction()
                 },
                 onMicSelected = {
                     showInputPopup = false
