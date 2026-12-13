@@ -79,7 +79,9 @@ object DirectMic {
             return
         }
         val silentFor = now - lastLoudAt
-        val end = (speechSeen && silentFor > END_SILENCE_MS) ||
+        // Automikro im normalen Android Auto: laengere Pause erlauben (Fahrgeraeusch, man ueberlegt kurz beim Namen)
+        val endSilence = if (projRec != null) PROJ_END_SILENCE_MS else END_SILENCE_MS
+        val end = (speechSeen && silentFor > endSilence) ||
             (!speechSeen && now - startedAt > NO_SPEECH_MS) || now - startedAt > MAX_LISTEN_MS
         if (end) {
             Log.i(TAG, "end of speech (heard=$speechSeen, noise=${noiseRms.toInt()}, peak=${peakRms.toInt()}, gain=${"%.1f".format(gain)})")
@@ -124,6 +126,7 @@ object DirectMic {
     private const val MAX_GAIN = 20.0
     private const val NOISE_MS = 600L
     private const val END_SILENCE_MS = 1200L
+    private const val PROJ_END_SILENCE_MS = 2200L
     private const val NO_SPEECH_MS = 7000L
     private const val MAX_LISTEN_MS = 20000L
 
