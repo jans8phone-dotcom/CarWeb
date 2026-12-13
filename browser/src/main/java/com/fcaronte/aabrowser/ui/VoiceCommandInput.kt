@@ -75,7 +75,7 @@ class VoiceCommandInput internal constructor(
         }
         lastPartial = null
         setListening(true)
-        if (com.fcaronte.aabrowser.settings.AppSettings.directMode.value) com.fcaronte.aabrowser.direct.DirectMic.start(intent)
+        com.fcaronte.aabrowser.direct.DirectMic.start(intent)   // Automikro: Direktmodus oder normales Android Auto
         try {
             speech.cancel()
             speech.setRecognitionListener(listener)

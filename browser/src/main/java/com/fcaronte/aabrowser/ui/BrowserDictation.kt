@@ -105,6 +105,7 @@ internal fun startDictation(
     fun deliver() {
         if (done) return
         done = true
+        com.fcaronte.aabrowser.direct.DirectMic.stop()
         handler.removeCallbacksAndMessages(null)
         // Der Schluss-Piep kommt kurz nach dem Ende: erst danach wieder laut
         handler.postDelayed(unmuteNow, UNMUTE_DELAY_MS)
@@ -142,8 +143,13 @@ internal fun startDictation(
     fun listen() {
         if (done) return
         heardSpeechThisRound = false
+        // Jede Runde eine eigene Audioquelle: Automikro, wenn es geht (Direktmodus oder normales Android Auto),
+        // sonst wie bisher das Handy-Mikro
+        val roundIntent = Intent(intent)
+        val car = com.fcaronte.aabrowser.direct.DirectMic.start(roundIntent)
+        AppLog.d("##BrowserScreen", "Voice input: round $round, mic=${if (car) "car" else "phone"}")
         try {
-            speechRecognizer.startListening(intent)
+            speechRecognizer.startListening(roundIntent)
         } catch (e: Exception) {
             AppLog.e("##BrowserScreen", "Voice input: startListening failed", e)
             deliver()
@@ -169,6 +175,11 @@ internal fun startDictation(
 
         override fun onError(error: Int) {
             AppLog.d("##BrowserScreen", "Voice input: error $error in round $round")
+            // Mit dem Automikro hat es nicht geklappt: dieselbe Runde gleich mit dem Handy-Mikro
+            if (!done && com.fcaronte.aabrowser.direct.DirectMic.shouldFallBack(error)) {
+                handler.postDelayed({ listen() }, 150)
+                return
+            }
             // Pause ohne Weiterreden (oder anderer Fehler): abschicken, was da ist
             deliver()
         }

@@ -146,15 +146,96 @@ object DirectMic {
         return true
     }
 
-    val available: Boolean get() = Build.VERSION.SDK_INT >= 33 && channel != null
+    val available: Boolean get() = Build.VERSION.SDK_INT >= 33 && (channel != null || projAudio != null)
+
+    /**
+     * Automikro im normalen Android Auto (ohne Direktmodus): liefert den CarAudioManager des Hosts (gesetzt von der Main
+     * im Auto), null = nicht im Auto. Das Audio laeuft dann genauso durch [onData] wie im Direktmodus.
+     */
+    @Volatile var projAudio: (() -> Any?)? = null
+    @Volatile private var projRec: com.google.android.gms.car.CarAudioRecord? = null
+
+    private fun preparePipe(intent: Intent) {
+        closeSink()
+        startedAt = SystemClock.elapsedRealtime()
+        bytesIn = 0L
+        peakRms = 0.0
+        noiseRms = -1.0
+        gain = 1.0
+        recentPeak = 0.0
+        speechSeen = false
+        lastLoudAt = startedAt
+        closeTask?.let { main.removeCallbacks(it) }
+        closeTask = null
+        val pipe = ParcelFileDescriptor.createPipe()
+        sink = FileOutputStream(pipe[1].fileDescriptor)
+        sinkFd = pipe[1]
+        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0])
+        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, channels)
+        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, android.media.AudioFormat.ENCODING_PCM_16BIT)
+        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, rate)
+    }
+
+    private fun startProjected(intent: Intent): Boolean {
+        val mgr = projAudio?.invoke() as? com.google.android.gms.car.CarAudioManager
+        if (mgr == null) {
+            Log.i(TAG, "car microphone (Android Auto): no audio manager from the host")
+            return false
+        }
+        return try {
+            val streams = mgr.audioRecordStreams
+            Log.i(TAG, "car microphone (Android Auto): streams ${streams?.joinToString()}")
+            val stream = streams?.firstOrNull() ?: return false
+            val configs = mgr.getAudioRecordConfigurations(stream) ?: emptyArray()
+            Log.i(TAG, "car microphone (Android Auto): configs ${configs.joinToString { "${it.sampleRate}Hz/${it.channelConfig}/${it.audioFormat}" }}")
+            var idx = configs.indexOfFirst { it.sampleRate == 16000 }
+            if (idx < 0) idx = 0
+            val cfg = configs.getOrNull(idx)
+            rate = cfg?.sampleRate ?: 16000
+            channels = if (cfg?.channelConfig == android.media.AudioFormat.CHANNEL_IN_STEREO) 2 else 1
+            val size = maxOf(mgr.getAudioRecordMinBufferSize(stream, idx), 2048) * 2
+            val rec = mgr.createCarAudioRecord(stream, idx, size)
+            projRec?.let { old -> runCatching { old.stop() }; runCatching { old.release() } }
+            projRec = rec
+            preparePipe(intent)
+            rec.startRecording()
+            Log.i(TAG, "car microphone (Android Auto) open ($rate Hz, $channels ch, buffer $size)")
+            Thread({
+                val buf = ByteArray(size / 2)
+                try {
+                    while (sink != null && projRec === rec) {
+                        val n = rec.read(buf, 0, buf.size)
+                        if (n < 0) break
+                        if (n > 0) onData(buf, 0, n)
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "car microphone (Android Auto) read: ${e.javaClass.simpleName}")
+                } finally {
+                    if (projRec === rec) {
+                        projRec = null
+                        runCatching { rec.stop() }
+                        runCatching { rec.release() }
+                    }
+                    Log.i(TAG, "car microphone (Android Auto) closed ($bytesIn bytes received)")
+                }
+            }, "CarMicReader").start()
+            true
+        } catch (e: Throwable) {
+            Log.w(TAG, "car microphone (Android Auto) not available: ${e.javaClass.simpleName}: ${e.message}")
+            closeSink()
+            projRec?.let { r -> runCatching { r.release() } }
+            projRec = null
+            false
+        }
+    }
 
     /**
      * Apre il microfono dell'auto e mette nell'[intent] la sorgente audio. Restituisce false (intent intatto) se
      * non è possibile: chi chiama ascolta con il microfono del telefono.
      */
     fun start(intent: Intent): Boolean {
-        val mic = channel ?: return false
         if (Build.VERSION.SDK_INT < 33 || carMicFailed || !com.fcaronte.aabrowser.settings.AppSettings.directCarMic.value) return false
+        val mic = channel ?: return startProjected(intent)
         return try {
             // Niente chiusura del microfono prima di riaprirlo: l'autoradio (Ford SYNC 3) si bloccava con apri/chiudi ravvicinati
             closeSink()
@@ -206,6 +287,11 @@ object DirectMic {
     /** Smette di mandare audio e chiude il microfono dell'auto, mai prima di [MIN_OPEN_MS] dall'apertura. */
     fun stop() {
         closeSink()
+        projRec?.let { r ->
+            projRec = null
+            runCatching { r.stop() }
+            runCatching { r.release() }
+        }
         if (!micOpen) return
         closeTask?.let { main.removeCallbacks(it) }
         val wait = (openedAt + MIN_OPEN_MS - SystemClock.elapsedRealtime()).coerceAtLeast(0L)

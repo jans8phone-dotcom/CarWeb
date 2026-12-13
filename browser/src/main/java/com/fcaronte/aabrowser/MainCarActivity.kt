@@ -73,6 +73,8 @@ class MainCarActivity : CarActivity(), LifecycleOwner, ViewModelStoreOwner,
         setTheme(R.style.AppTheme)
         super.onCreate(bundle)
         running = WeakReference(this)
+        // Automikro (Android Auto normale, kein Direktmodus): Zugang ueber den Audio-Manager des Hosts
+        com.fcaronte.aabrowser.direct.DirectMic.projAudio = { runCatching { a("audio") }.getOrNull() }
         // La ripresa in una finestra nascosta (senza Shizuku) lascia il posto a questa Main
         com.fcaronte.aabrowser.mediaservice.ResumeHost.handOverToRealMain()
 
@@ -218,7 +220,10 @@ class MainCarActivity : CarActivity(), LifecycleOwner, ViewModelStoreOwner,
     }
 
     override fun onDestroy() {
-        if (running?.get() === this) running = null
+        if (running?.get() === this) {
+            running = null
+            com.fcaronte.aabrowser.direct.DirectMic.projAudio = null
+        }
         BtInputRouter.unregister(btTarget)
         btTarget.release()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
