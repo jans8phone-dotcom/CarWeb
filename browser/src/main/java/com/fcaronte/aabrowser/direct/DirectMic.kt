@@ -84,7 +84,7 @@ object DirectMic {
         val end = (speechSeen && silentFor > endSilence) ||
             (!speechSeen && now - startedAt > NO_SPEECH_MS) || now - startedAt > MAX_LISTEN_MS
         if (end) {
-            Log.i(TAG, "end of speech (heard=$speechSeen, noise=${noiseRms.toInt()}, peak=${peakRms.toInt()}, gain=${"%.1f".format(gain)})")
+            com.fcaronte.aabrowser.utils.DiagnosticLog.i(TAG, "end of speech (heard=$speechSeen, noise=${noiseRms.toInt()}, peak=${peakRms.toInt()}, gain=${"%.1f".format(gain)})")
             closeSink()
             main.post { stop() }
         }
@@ -142,7 +142,7 @@ object DirectMic {
     fun shouldFallBack(error: Int): Boolean {
         if (carMicFailed || startedAt == 0L) return false
         val elapsed = SystemClock.elapsedRealtime() - startedAt
-        Log.i(TAG, "recognizer error $error after $elapsed ms, $bytesIn bytes from the car")
+        com.fcaronte.aabrowser.utils.DiagnosticLog.i(TAG, "recognizer error $error after $elapsed ms, $bytesIn bytes from the car")
         if (elapsed > 4000 && bytesIn > 0) return false
         carMicFailed = true
         stop()
@@ -182,15 +182,15 @@ object DirectMic {
     private fun startProjected(intent: Intent): Boolean {
         val mgr = projAudio?.invoke() as? com.google.android.gms.car.CarAudioManager
         if (mgr == null) {
-            Log.i(TAG, "car microphone (Android Auto): no audio manager from the host")
+            com.fcaronte.aabrowser.utils.DiagnosticLog.i(TAG, "car microphone (Android Auto): no audio manager from the host")
             return false
         }
         return try {
             val streams = mgr.audioRecordStreams
-            Log.i(TAG, "car microphone (Android Auto): streams ${streams?.joinToString()}")
+            com.fcaronte.aabrowser.utils.DiagnosticLog.i(TAG, "car microphone (Android Auto): streams ${streams?.joinToString()}")
             val stream = streams?.firstOrNull() ?: return false
             val configs = mgr.getAudioRecordConfigurations(stream) ?: emptyArray()
-            Log.i(TAG, "car microphone (Android Auto): configs ${configs.joinToString { "${it.sampleRate}Hz/${it.channelConfig}/${it.audioFormat}" }}")
+            com.fcaronte.aabrowser.utils.DiagnosticLog.i(TAG, "car microphone (Android Auto): configs ${configs.joinToString { "${it.sampleRate}Hz/${it.channelConfig}/${it.audioFormat}" }}")
             var idx = configs.indexOfFirst { it.sampleRate == 16000 }
             if (idx < 0) idx = 0
             val cfg = configs.getOrNull(idx)
@@ -202,7 +202,7 @@ object DirectMic {
             projRec = rec
             preparePipe(intent)
             rec.startRecording()
-            Log.i(TAG, "car microphone (Android Auto) open ($rate Hz, $channels ch, buffer $size)")
+            com.fcaronte.aabrowser.utils.DiagnosticLog.i(TAG, "car microphone (Android Auto) open ($rate Hz, $channels ch, buffer $size)")
             Thread({
                 val buf = ByteArray(size / 2)
                 try {
@@ -212,19 +212,19 @@ object DirectMic {
                         if (n > 0) onData(buf, 0, n)
                     }
                 } catch (e: Exception) {
-                    Log.w(TAG, "car microphone (Android Auto) read: ${e.javaClass.simpleName}")
+                    com.fcaronte.aabrowser.utils.DiagnosticLog.w(TAG, "car microphone (Android Auto) read: ${e.javaClass.simpleName}")
                 } finally {
                     if (projRec === rec) {
                         projRec = null
                         runCatching { rec.stop() }
                         runCatching { rec.release() }
                     }
-                    Log.i(TAG, "car microphone (Android Auto) closed ($bytesIn bytes received)")
+                    com.fcaronte.aabrowser.utils.DiagnosticLog.i(TAG, "car microphone (Android Auto) closed ($bytesIn bytes received)")
                 }
             }, "CarMicReader").start()
             true
         } catch (e: Throwable) {
-            Log.w(TAG, "car microphone (Android Auto) not available: ${e.javaClass.simpleName}: ${e.message}")
+            com.fcaronte.aabrowser.utils.DiagnosticLog.w(TAG, "car microphone (Android Auto) not available: ${e.javaClass.simpleName}: ${e.message}")
             closeSink()
             projRec?.let { r -> runCatching { r.release() } }
             projRec = null
@@ -237,7 +237,10 @@ object DirectMic {
      * non è possibile: chi chiama ascolta con il microfono del telefono.
      */
     fun start(intent: Intent): Boolean {
-        if (Build.VERSION.SDK_INT < 33 || carMicFailed || !com.fcaronte.aabrowser.settings.AppSettings.directCarMic.value) return false
+        if (Build.VERSION.SDK_INT < 33 || carMicFailed || !com.fcaronte.aabrowser.settings.AppSettings.directCarMic.value) {
+            com.fcaronte.aabrowser.utils.DiagnosticLog.i(TAG, "car microphone skipped (sdk=${Build.VERSION.SDK_INT}, failedBefore=$carMicFailed, setting=${com.fcaronte.aabrowser.settings.AppSettings.directCarMic.value}, projection=${projAudio != null})")
+            return false
+        }
         val mic = channel ?: return startProjected(intent)
         return try {
             // Niente chiusura del microfono prima di riaprirlo: l'autoradio (Ford SYNC 3) si bloccava con apri/chiudi ravvicinati
@@ -264,10 +267,10 @@ object DirectMic {
                 micOpen = true
                 openedAt = SystemClock.elapsedRealtime()
             }
-            Log.i(TAG, "car microphone requested ($rate Hz, $channels ch)")
+            com.fcaronte.aabrowser.utils.DiagnosticLog.i(TAG, "car microphone requested ($rate Hz, $channels ch)")
             true
         } catch (e: Exception) {
-            Log.w(TAG, "car microphone not available: ${e.javaClass.simpleName}")
+            com.fcaronte.aabrowser.utils.DiagnosticLog.w(TAG, "car microphone not available: ${e.javaClass.simpleName}")
             closeSink()
             false
         }
@@ -303,7 +306,7 @@ object DirectMic {
             if (sink == null && micOpen) {
                 micOpen = false
                 runCatching { channel?.closeMic() }
-                Log.i(TAG, "car microphone closed ($bytesIn bytes received)")
+                com.fcaronte.aabrowser.utils.DiagnosticLog.i(TAG, "car microphone closed ($bytesIn bytes received)")
             }
         }
         closeTask = task

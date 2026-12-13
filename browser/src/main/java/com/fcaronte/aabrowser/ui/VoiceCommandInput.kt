@@ -77,6 +77,7 @@ class VoiceCommandInput internal constructor(
         lastPartial = null
         setListening(true)
         carRound = com.fcaronte.aabrowser.direct.DirectMic.start(intent)   // Automikro: Direktmodus oder normales Android Auto
+        com.fcaronte.aabrowser.utils.DiagnosticLog.i(TAG, "voice command: mic=${if (carRound) "car" else "phone"}")
         try {
             speech.cancel()
             speech.setRecognitionListener(listener)
@@ -114,7 +115,7 @@ class VoiceCommandInput internal constructor(
 
         override fun onError(error: Int) {
             // Annullato da noi (secondo tocco, schermata chiusa): niente avvisi
-            android.util.Log.i(TAG, "recognizer error $error")
+            com.fcaronte.aabrowser.utils.DiagnosticLog.i(TAG, "voice command: recognizer error $error (partial=\"$lastPartial\")")
             if (!isListening) return
             // Finale vuoto ma il testo si è visto scrivere: vale quello (nessun passaggio al microfono del telefono)
             lastPartial?.takeIf { it.isNotBlank() && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) }?.let { text ->

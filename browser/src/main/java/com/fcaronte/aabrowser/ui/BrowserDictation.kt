@@ -113,7 +113,7 @@ internal fun startDictation(
         val spokenText = currentText()
         setText(null)
         setListening(false)
-        AppLog.d("##BrowserScreen", "Voice input: rounds=${round + 1}, text=\"$spokenText\"")
+        com.fcaronte.aabrowser.utils.DiagnosticLog.i("Dictation", "done: rounds=${round + 1}, text=\"$spokenText\"")
         if (spokenText.isEmpty()) return
         // Eine Seite, die das Diktat selbst angefordert hat (Suchkarte), bekommt den Text direkt:
         // kein Fokus aufs Feld, also keine Handy-Tastatur und kein Tastatur/Mikro-Fenster
@@ -149,7 +149,7 @@ internal fun startDictation(
         val roundIntent = Intent(intent)
         val car = com.fcaronte.aabrowser.direct.DirectMic.start(roundIntent)
         carRound = car
-        AppLog.d("##BrowserScreen", "Voice input: round $round, mic=${if (car) "car" else "phone"}")
+        com.fcaronte.aabrowser.utils.DiagnosticLog.i("Dictation", "round $round, mic=${if (car) "car" else "phone"}")
         try {
             speechRecognizer.startListening(roundIntent)
         } catch (e: Exception) {
@@ -176,7 +176,7 @@ internal fun startDictation(
         override fun onEndOfSpeech() {}
 
         override fun onError(error: Int) {
-            AppLog.d("##BrowserScreen", "Voice input: error $error in round $round")
+            com.fcaronte.aabrowser.utils.DiagnosticLog.i("Dictation", "error $error in round $round (partial=\"$partial\")")
             // Mit dem Automikro hat es nicht geklappt: dieselbe Runde gleich mit dem Handy-Mikro
             if (!done && carRound && com.fcaronte.aabrowser.direct.DirectMic.shouldFallBack(error)) {
                 handler.postDelayed({ listen() }, 150)
