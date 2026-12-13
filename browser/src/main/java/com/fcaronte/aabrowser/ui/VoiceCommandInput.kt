@@ -42,6 +42,7 @@ class VoiceCommandInput internal constructor(
     // L'ultimo testo capito mentre si parlava: se alla fine il riconoscimento chiude senza risultato (con l'audio dell'auto
     // succede dopo la chiusura del flusso) si usa quello
     private var lastPartial: String? = null
+    private var carRound = false
 
     // In auto anche il player di Android Auto mostra "In ascolto…" e il testo capito. Da qui e non dalla
     // composizione: con la Main dietro (tasto 🎤 del player, doppio tocco su ⏮) l'interfaccia è ferma
@@ -75,7 +76,7 @@ class VoiceCommandInput internal constructor(
         }
         lastPartial = null
         setListening(true)
-        com.fcaronte.aabrowser.direct.DirectMic.start(intent)   // Automikro: Direktmodus oder normales Android Auto
+        carRound = com.fcaronte.aabrowser.direct.DirectMic.start(intent)   // Automikro: Direktmodus oder normales Android Auto
         try {
             speech.cancel()
             speech.setRecognitionListener(listener)
@@ -124,7 +125,7 @@ class VoiceCommandInput internal constructor(
                 return
             }
             // Con l'audio dell'auto il riconoscimento è fallito: si riprova subito con il microfono del telefono
-            if (com.fcaronte.aabrowser.direct.DirectMic.shouldFallBack(error)) {
+            if (carRound && com.fcaronte.aabrowser.direct.DirectMic.shouldFallBack(error)) {
                 isListening = false
                 start()
                 return
