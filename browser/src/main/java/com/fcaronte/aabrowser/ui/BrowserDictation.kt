@@ -91,6 +91,7 @@ internal fun startDictation(
     var heardSpeechThisRound = false
     var done = false
     var finishing = false
+    var carRound = false
 
     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -147,6 +148,7 @@ internal fun startDictation(
         // sonst wie bisher das Handy-Mikro
         val roundIntent = Intent(intent)
         val car = com.fcaronte.aabrowser.direct.DirectMic.start(roundIntent)
+        carRound = car
         AppLog.d("##BrowserScreen", "Voice input: round $round, mic=${if (car) "car" else "phone"}")
         try {
             speechRecognizer.startListening(roundIntent)
@@ -176,7 +178,7 @@ internal fun startDictation(
         override fun onError(error: Int) {
             AppLog.d("##BrowserScreen", "Voice input: error $error in round $round")
             // Mit dem Automikro hat es nicht geklappt: dieselbe Runde gleich mit dem Handy-Mikro
-            if (!done && com.fcaronte.aabrowser.direct.DirectMic.shouldFallBack(error)) {
+            if (!done && carRound && com.fcaronte.aabrowser.direct.DirectMic.shouldFallBack(error)) {
                 handler.postDelayed({ listen() }, 150)
                 return
             }
