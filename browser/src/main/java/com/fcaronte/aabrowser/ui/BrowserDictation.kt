@@ -188,7 +188,11 @@ internal fun startDictation(
 
         override fun onResults(results: Bundle?) {
             if (done) return
+            // Mit dem Automikro kommt das Endergebnis manchmal leer, obwohl der Text als Zwischenergebnis
+            // schon da war (und angezeigt wurde): dann das letzte Zwischenergebnis nehmen
             val piece = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
+                .ifEmpty { partial }
+            com.fcaronte.aabrowser.utils.DiagnosticLog.i("Dictation", "result in round $round: \"$piece\" (partial=\"$partial\")")
             if (piece.isNotEmpty()) heard.append(if (heard.isEmpty()) piece else " $piece")
             partial = ""
             setText(currentText().ifEmpty { null })
