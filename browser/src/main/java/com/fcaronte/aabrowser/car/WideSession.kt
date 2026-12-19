@@ -19,7 +19,10 @@ import androidx.car.app.Session
 class WideSession : Session() {
     override fun onCreateScreen(intent: Intent): Screen {
         Log.d(TAG, "onCreateScreen: ${describe(intent)}")
-        if (MainHandOver.isAssistantOpen(intent) && MainHandOver.wantsMain()) MainHandOver.openMainSoon(carContext)
+        if (MainHandOver.opensMainOnStart(intent)) {
+            Log.i(TAG, "Wide started: CarWeb (Main) comes to the front")
+            MainHandOver.openMainSoon(carContext)
+        }
         return WideScreen(carContext)
     }
 

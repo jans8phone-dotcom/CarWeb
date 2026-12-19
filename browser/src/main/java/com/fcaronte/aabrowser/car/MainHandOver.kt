@@ -65,6 +65,15 @@ internal object MainHandOver {
                 SystemClock.elapsedRealtime() - mainOpenedWideAt > MAIN_OPENS_WIDE_MS &&
                 SystemClock.elapsedRealtime() - carConnectedAt > AFTER_CONNECTION_MS
 
+    /**
+     * Jan: mit "Tippen auf den Player öffnet CarWeb" bringt jeder Start der Wide die Main nach vorn - auch wenn Android
+     * Auto die Wide beim Einsteigen als letzte Navigations-App von selbst öffnet. So öffnet sich CarWeb ohne Tippen.
+     * Nicht beim Knopf "CarWebWide" der Main und nicht bei Sprachbefehlen, die die Wide selbst startet.
+     */
+    fun opensMainOnStart(intent: Intent): Boolean =
+        wantsMain() && !intent.hasExtra(EXTRA_FROM_MAIN) && !intent.hasExtra(EXTRA_FROM_WIDE) &&
+                SystemClock.elapsedRealtime() - mainOpenedWideAt > MAIN_OPENS_WIDE_MS
+
     fun wantsMain(): Boolean = AppSettings.playerCardOpensMain.value &&
             MediaFocusManager.getActiveSource() != MediaFocusManager.Source.WIDE_APP
 
